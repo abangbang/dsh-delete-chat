@@ -157,6 +157,50 @@ describe('uninstall', () => {
 
     await assert.rejects(stat(join(profile, 'node_modules', 'dsh-delete-chat')))
   })
+
+  it('--uninstall --dry-run previews the removal without touching the profile', { skip: skipReason }, async () => {
+    const profile = await makeProfile('uninstall-dry', BASE_PATCH)
+    const installed = runInstaller(profile)
+    assert.equal(installed.status, 0, installed.stderr)
+
+    const target = join(profile, 'node_modules', 'dsh-delete-chat')
+    const legacy = join(profile, 'node_modules', 'dsh-session-delete')
+    await mkdir(legacy, { recursive: true })
+    await writeFile(join(legacy, 'marker.txt'), 'legacy')
+    const patchBefore = await readFile(join(profile, 'cordis.patch.yml'), 'utf8')
+    const packageBefore = await readFile(join(target, 'package.json'), 'utf8')
+    const backupsBefore = (await readdir(profile)).filter((name) => name.startsWith('cordis.patch.yml.bak-'))
+
+    const dry = runInstaller(profile, ['--uninstall', '--dry-run'])
+    assert.equal(dry.status, 0, dry.stderr)
+    assert.match(dry.stdout, /--- patch: before ---/)
+    assert.match(dry.stdout, /--- patch: after ---/)
+    assert.ok(dry.stdout.includes(`would remove ${target}`), dry.stdout)
+    assert.ok(dry.stdout.includes(`would remove legacy package directory: ${legacy}`), dry.stdout)
+    assert.doesNotMatch(dry.stdout, /^removed /m)
+
+    const afterPreview = dry.stdout.split('--- patch: after ---')[1].split('would remove')[0]
+    assert.equal(count(afterPreview, '- insert:'), 0, 'the preview must show the mount stripped')
+    assert.equal(count(afterPreview, 'dsh-delete-chat'), 0)
+    assert.ok(afterPreview.includes('id: agent-default-model'))
+    assert.ok(afterPreview.includes('id: ui-theme'))
+
+    assert.equal(await readFile(join(profile, 'cordis.patch.yml'), 'utf8'), patchBefore, 'the patch must be untouched')
+    assert.equal(await readFile(join(target, 'package.json'), 'utf8'), packageBefore, 'the installed package must survive')
+    assert.equal(await readFile(join(legacy, 'marker.txt'), 'utf8'), 'legacy', 'the legacy package must survive')
+    const backupsAfter = (await readdir(profile)).filter((name) => name.startsWith('cordis.patch.yml.bak-'))
+    assert.deepEqual(backupsAfter, backupsBefore, 'a dry run must not write a backup')
+
+    const real = runInstaller(profile, ['--uninstall'])
+    assert.equal(real.status, 0, real.stderr)
+    await assert.rejects(stat(target), 'the real uninstall removes the package copy')
+    await assert.rejects(stat(legacy), 'the real uninstall removes the legacy package')
+    const patchAfter = await readFile(join(profile, 'cordis.patch.yml'), 'utf8')
+    assert.equal(count(patchAfter, '- insert:'), 0, 'no mount must remain')
+    assert.equal(count(patchAfter, 'dsh-delete-chat'), 0)
+    assert.ok(patchAfter.includes('id: agent-default-model'))
+    assert.ok(patchAfter.includes('id: ui-theme'))
+  })
 })
 
 describe('dry run', () => {

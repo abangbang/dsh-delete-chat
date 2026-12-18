@@ -34,21 +34,75 @@ let sessions
 let workspaces
 
 /**
- * A workspace registry stand-in that records every call.
- * @returns the fake service.
+ * A live registry stand-in: archive flags and entity attach/detach mutate the
+ * durable store, the way the real workspace domain publishes every change to
+ * attached UIs. No plugin-side rewrite of workspace.json is involved.
+ * @param homeDir - DSH home holding storages/workspace.json.
+ * @returns the fake service with its single workspace entity.
  */
-function createWorkspaces() {
-  const calls = { archive: [], unarchive: [], insert: [] }
+function createWorkspaces(homeDir) {
+  const calls = { archive: [], unarchive: [], insert: [], attach: [], detach: [] }
+  let state
+  let entity
+
+  async function load() {
+    state ??= JSON.parse(await readFile(join(homeDir, 'storages', 'workspace.json'), 'utf8'))
+    return state
+  }
+
+  async function persist() {
+    await writeFile(join(homeDir, 'storages', 'workspace.json'), `${JSON.stringify(state, null, 2)}\n`)
+  }
+
+  entity = {
+    id: 'w1',
+    path: CWD,
+    get sessionIds() {
+      return [...state.tables.workspaces.w1.sessionIds]
+    },
+    async attachSession(id) {
+      await load()
+      calls.attach.push(id)
+      const current = state.tables.workspaces.w1.sessionIds
+      if (!current.includes(id)) {
+        state.tables.workspaces.w1.sessionIds = [id, ...current]
+        state.tables.workspaces.w1.updatedAt = new Date().toISOString()
+        await persist()
+      }
+    },
+    async detachSession(id) {
+      await load()
+      calls.detach.push(id)
+      const current = state.tables.workspaces.w1.sessionIds
+      if (current.includes(id)) {
+        state.tables.workspaces.w1.sessionIds = current.filter((item) => item !== id)
+        state.tables.workspaces.w1.updatedAt = new Date().toISOString()
+        await persist()
+      }
+    },
+  }
+
   return {
     calls,
+    entity,
     async archiveSession(id, options) {
+      await load()
       calls.archive.push({ id, options })
+      if (!state.global.archivedSessionIds.includes(id)) state.global.archivedSessionIds.push(id)
+      state.global.pinnedSessionIds = state.global.pinnedSessionIds.filter((item) => item !== id)
+      await persist()
     },
     async unarchiveSession(id) {
+      await load()
       calls.unarchive.push(id)
+      state.global.archivedSessionIds = state.global.archivedSessionIds.filter((item) => item !== id)
+      await persist()
     },
-    async insertSessionBefore(workspaceId, sessionId) {
-      calls.insert.push({ workspaceId, sessionId })
+    list() {
+      return [entity]
+    },
+    get(id) {
+      return id === 'w1' ? entity : undefined
     },
   }
 }
@@ -92,7 +146,6 @@ before(async () => {
 })
 
 beforeEach(async () => {
-  workspaces = createWorkspaces()
   await rm(join(home, 'sessions'), { recursive: true, force: true })
   await rm(join(home, 'session-trash'), { recursive: true, force: true })
   await mkdir(join(home, 'storages'), { recursive: true })
@@ -100,6 +153,7 @@ beforeEach(async () => {
     global: { archivedSessionIds: [], pinnedSessionIds: [], defaultWorkspaceId: 'w1', workspaceIds: ['w1'] },
     tables: { workspaces: { w1: { path: CWD, title: 'demo', sessionIds: [SESSION, SIBLING] } } },
   }, null, 2)}\n`)
+  workspaces = createWorkspaces(home)
   await seedSession(SESSION)
   await seedSession(SIBLING)
 })
@@ -143,10 +197,28 @@ describe('soft delete', () => {
     assert.deepEqual(workspaces.calls.archive[0].options, { stopActivity: true })
   })
 
+  it('records the workspace cwd from the session header when the menu did not supply one', async () => {
+    workspaces.listStoredHeaders = async () => [{ id: SESSION, cwd: CWD }]
+    await trashSession(contextFor(sessions), { sessionId: SESSION })
+    const manifest = await __testing.readTrashManifest(home)
+    assert.equal(manifest.entries[0].cwd, CWD, 'restore can still choose the right workspace later')
+  })
+
   it('drops the workspace accounting for the trashed session only', async () => {
     await trashSession(contextFor(sessions), { sessionId: SESSION })
     const store = await readStore()
     assert.deepEqual(store.tables.workspaces.w1.sessionIds, [SIBLING])
+    assert.ok(workspaces.calls.detach.includes(SESSION), 'the live registry detaches the row, so every UI hears about it')
+    assert.ok(store.global.archivedSessionIds.includes(SESSION), 'the archive hold stays behind while the files are in the trash')
+  })
+
+  it('leaves directory and live accounting untouched when archiving refuses', async () => {
+    workspaces.archiveSession = async () => { throw new Error('registry is restarting') }
+    await assert.rejects(trashSession(contextFor(sessions), { sessionId: SESSION }), /could not archive.*nothing was moved/)
+    assert.ok(await stat(join(sessions, PROJECT, SESSION)))
+    assert.deepEqual(workspaces.calls.detach, [])
+    const store = await readStore()
+    assert.ok(store.tables.workspaces.w1.sessionIds.includes(SESSION))
   })
 
   it('refuses an id with no directory, instead of inventing one', async () => {
@@ -222,10 +294,30 @@ describe('restore', () => {
     const store = await readStore()
     assert.ok(store.tables.workspaces.w1.sessionIds.includes(SESSION), 'the row comes back')
 
-    assert.equal(workspaces.calls.insert.length, 1, 'the live projection is asked first')
-    assert.equal(workspaces.calls.insert[0].workspaceId, 'w1')
+    assert.deepEqual(workspaces.calls.attach, [SESSION], 'attachSession rebuilds the live row')
     assert.deepEqual(workspaces.calls.unarchive, [SESSION])
+    assert.ok(!store.global.archivedSessionIds.includes(SESSION), 'the archive hold is lifted')
     assert.equal((await __testing.readTrashManifest(home)).entries.length, 0)
+  })
+
+  it('puts the directory back in the trash when the live registry refuses the row', async () => {
+    const ctx = contextFor(sessions)
+    await trashSession(ctx, { sessionId: SESSION, displayTitle: 'demo', cwd: CWD })
+    const attach = workspaces.entity.attachSession
+    workspaces.entity.attachSession = async () => { throw new Error('header does not match this workspace') }
+
+    const report = await restoreSessions(ctx, { sessionIds: [SESSION] })
+    workspaces.entity.attachSession = attach
+
+    assert.equal(report.restored.length, 0)
+    assert.equal(report.failures.length, 1)
+    assert.match(report.failures[0].error, /header does not match/)
+    await assert.rejects(stat(join(sessions, PROJECT, SESSION)), 'the live row and the directory never disagree')
+    assert.ok(await stat(join(home, 'session-trash', PROJECT, SESSION)))
+    const store = await readStore()
+    assert.ok(!store.tables.workspaces.w1.sessionIds.includes(SESSION))
+    assert.ok(store.global.archivedSessionIds.includes(SESSION))
+    assert.equal((await __testing.readTrashManifest(home)).entries.length, 1, 'the row stays listed in the trash')
   })
 
   it('reports an id that is not in the trash instead of throwing the batch away', async () => {

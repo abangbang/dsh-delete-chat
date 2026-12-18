@@ -169,12 +169,17 @@ async function copyTree(from, to) {
  * Remove package directories left by the previous identity.
  * @param nodes - `<profile>/node_modules`.
  * @param report - collector for the console output.
+ * @param dryRun - when true, report what would go without deleting anything.
  */
-async function removeLegacyDirs(nodes, report) {
+async function removeLegacyDirs(nodes, report, dryRun = false) {
   for (const legacy of LEGACY_NAMES) {
     const dir = join(nodes, legacy)
     const present = await stat(dir).catch(() => undefined)
     if (present?.isDirectory() !== true) continue
+    if (dryRun) {
+      report.push(`would remove legacy package directory: ${dir}`)
+      continue
+    }
     await rm(dir, { recursive: true, force: true })
     report.push(`removed legacy package directory: ${dir}`)
   }
@@ -201,9 +206,14 @@ const next = options.uninstall ? `${body}\n` : `${body}\n\n${mountBlock()}`
 const report = []
 
 if (options.uninstall) {
-  await rm(target, { recursive: true, force: true })
-  report.push(`removed ${target}`)
-  await removeLegacyDirs(nodes, report)
+  if (options.dryRun) {
+    report.push(`would remove ${target}`)
+    await removeLegacyDirs(nodes, report, true)
+  } else {
+    await rm(target, { recursive: true, force: true })
+    report.push(`removed ${target}`)
+    await removeLegacyDirs(nodes, report)
+  }
 } else {
   if (!options.dryRun) await copyPayload(target)
   report.push(`${options.dryRun ? 'would install' : 'installed'} ${target}`)

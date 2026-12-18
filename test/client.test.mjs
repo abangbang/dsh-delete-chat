@@ -237,6 +237,41 @@ const ROUTES = {
   restore: { restored: [{ sessionId: 'session-a' }], failures: [] },
   purge: { removedDirectories: ['/t/a', '/t/b'], freedBytes: 4096, failures: [], deleted: true },
   empty: { removedDirectories: ['/t/a', '/t/b'], freedBytes: 4096, failures: [], deleted: true },
+  list: {
+    root: '/home/.dsh/sessions',
+    rows: [
+      {
+        sessionId: 'session-a',
+        project: '--proj--',
+        path: '/home/.dsh/sessions/--proj--/session-a',
+        bytes: 4096,
+        updatedAt: '2026-10-27T09:08:07.000Z',
+        archived: false,
+        pinned: true,
+        live: true,
+      },
+      {
+        sessionId: 'session-c',
+        project: '--other--',
+        path: '/home/.dsh/sessions/--other--/session-c',
+        bytes: 512,
+        updatedAt: '2026-10-28T02:03:04.000Z',
+        archived: true,
+        pinned: false,
+        live: false,
+      },
+    ],
+  },
+  preview: (body) => body.sessionId === 'session-missing'
+    ? { sessionId: body.sessionId, root: '/home/.dsh/sessions', directories: [], bytes: 0, onDisk: false, live: false }
+    : {
+        sessionId: body.sessionId,
+        root: '/home/.dsh/sessions',
+        directories: [{ path: `/home/.dsh/sessions/--proj--/${body.sessionId}`, project: '--proj--', bytes: 4096 }],
+        bytes: 4096,
+        onDisk: true,
+        live: true,
+      },
 }
 
 /**
@@ -295,9 +330,21 @@ function mount(options = {}) {
   }
 }
 
-/** The single row this plugin puts in a session menu. */
+/** The destructive row this plugin puts in a session menu. */
 function menuRow(driver) {
-  return flatten(driver.menu({ sessionId: 'session-a', displayTitle: 'demo', cwd: '/p' }))
+  return find(
+    flatten(driver.menu({ sessionId: 'session-a', displayTitle: 'demo', cwd: '/p' })),
+    (element) => element.props?.className === 'dsh-delete-chat__danger-row',
+  )
+}
+
+/** The read-only details row this plugin puts in a session menu. */
+function menuInfoItem(driver) {
+  return find(
+    flatten(driver.menu({ sessionId: 'session-a', displayTitle: 'demo', cwd: '/p' })),
+    (element) => typeof element.props?.onSelect === 'function'
+      && element.props.className !== 'dsh-delete-chat__danger-row',
+  )
 }
 
 /**
@@ -371,16 +418,90 @@ describe('slots', () => {
   })
 })
 
+describe('theme', () => {
+  it('builds the injected row stylesheet from host theme tokens', () => {
+    const appended = []
+    const previous = globalThis.document
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: () => ({}),
+      head: { appendChild: (node) => appended.push(node) },
+    }
+    try {
+      const driver = mount()
+      driver.restore()
+      assert.equal(appended.length, 1, 'one stylesheet is installed')
+      const css = appended[0].textContent
+      assert.ok(css.includes('var(--dsw-alias-interactive-bg-hover-danger'), 'the danger wash follows the host theme')
+      assert.ok(css.includes('var(--dsw-alias-label-secondary'), 'the search placeholder follows the host theme')
+      assert.ok(!css.includes('rgba(255, 123, 114'), 'no dark-only wash is hardcoded')
+    } finally {
+      if (previous === undefined) delete globalThis.document
+      else globalThis.document = previous
+    }
+  })
+})
+
 describe('session menu', () => {
-  it('offers the danger delete row and nothing else', () => {
+  it('offers read-only session details alongside the danger delete row', () => {
     const driver = mount()
     try {
+      const info = menuInfoItem(driver)
+      assert.ok(textOf(info).includes('会话信息'))
+      assert.equal(info.props.className, undefined, 'details are not a destructive action')
+      assert.equal(typeof info.props.onSelect, 'function')
+
       const row = menuRow(driver)
       assert.ok(textOf(row).includes('删除会话'))
       assert.equal(row.props.className, 'dsh-delete-chat__danger-row')
-      assert.equal(row.props.style.color, 'rgb(255, 123, 114)')
+      assert.equal(row.props.style.color, 'var(--dsw-alias-state-error-primary, rgb(255, 123, 114))', 'danger follows the host theme')
       assert.ok(row.props.icon !== undefined, 'the delete row carries a glyph')
-      assert.ok(!textOf(row).includes('回收站'), 'the trash is a global panel now, not a menu row')
+      assert.ok(!textOf(flatten(driver.menu({ sessionId: 'session-a', displayTitle: 'demo' }))).includes('回收站'), 'the trash is a global panel, not a menu row')
+    } finally {
+      driver.restore()
+    }
+  })
+
+  it('opens read-only session details from the menu through the preview route', async () => {
+    const driver = mount()
+    try {
+      menuInfoItem(driver).props.onSelect()
+
+      let overlays = flatten(driver.overrides())
+      assert.ok(dump(overlays).includes('正在读取会话信息'))
+      assert.ok(driver.calls.some((call) => call.target.endsWith('/preview')), 'details use the existing read-only preview route')
+      assert.deepEqual(driver.calls.at(-1).body, { sessionId: 'session-a' })
+      assert.ok(!driver.calls.some((call) => call.target.endsWith('/trash') || call.target.endsWith('/delete')), 'viewing details changes nothing')
+
+      await tick()
+      overlays = flatten(driver.overrides())
+      const text = dump(overlays)
+      assert.ok(text.includes('磁盘上有会话目录'))
+      assert.ok(text.includes('运行中'))
+      assert.ok(text.includes('4.0 KB'))
+      assert.ok(text.includes('/home/.dsh/sessions/--proj--/session-a'))
+      assert.ok(text.includes('只读'), 'the view says it changes no files')
+
+      button(overlays, '关闭').props.onClick()
+      assert.equal(dump(driver.overrides()).includes('磁盘上有会话目录'), false, 'closing removes the dialog')
+    } finally {
+      driver.restore()
+    }
+  })
+
+  it('reports a failed details read instead of pretending the session is gone', async () => {
+    const driver = mount({
+      routes: {
+        ...ROUTES,
+        preview: () => { throw new Error('disk offline') },
+      },
+    })
+    try {
+      menuInfoItem(driver).props.onSelect()
+      await tick()
+      const overlays = flatten(driver.overrides())
+      assert.ok(dump(overlays).includes('读取会话信息失败：disk offline'))
+      assert.ok(!dump(overlays).includes('磁盘上找不到会话目录'), 'a failed read is not reported as a missing directory')
     } finally {
       driver.restore()
     }
@@ -397,7 +518,10 @@ describe('panel list entry', () => {
       assert.equal(text, '回收站2', 'name then count, left to right')
       assert.ok(text.indexOf('回收站') < text.indexOf('2'), 'the count follows the name')
       assert.equal(textOf(countNode(tree)), '2', 'the count says how many conversations the trash holds')
-      assert.equal(countNode(tree).props.style.color, 'inherit', 'the count has no colour of its own')
+      assert.equal(countNode(tree).props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'the count uses the theme primary label')
+      assert.equal(countNode(tree).props.style.background, 'var(--dsw-alias-interactive-bg-active, rgba(255, 255, 255, 0.10))', 'the count sits on a visible theme pill')
+      const name = elements(tree).find((element) => textOf(element) === '回收站')
+      assert.equal(name.props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'the name uses the theme primary label')
       assert.ok(driver.calls.some((call) => call.target.endsWith('/trashList')), 'the count is primed at mount')
     } finally {
       driver.restore()
@@ -447,6 +571,9 @@ describe('soft delete dialog', () => {
 
       let overlays = flatten(driver.overrides())
       assert.ok(dump(overlays).includes('移入回收站'), 'the body must say it moves to the trash')
+      const card = find(overlays, (element) => element.props?.role === 'dialog')
+      assert.equal(card.props.style.background, 'var(--dsw-alias-bg-layer-2, #1f1f23)', 'the dialog surface follows the host theme')
+      assert.equal(card.props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'the dialog ink follows the host theme')
 
       button(overlays, '移入回收站').props.onClick()
       await tick()
@@ -512,6 +639,36 @@ describe('trash panel page', () => {
     }
   })
 
+  it('updates an already-open trash list after a delete, without pressing refresh', async () => {
+    let rows = [ROUTES.trashList.rows[0]]
+    const driver = mount({
+      routes: {
+        ...ROUTES,
+        trashList: () => ({ root: '/home/.dsh/session-trash', rows }),
+      },
+    })
+    try {
+      driver.render()
+      await tick()
+      assert.ok(!textOf(driver.render()).includes('gamma 会话'), 'the new row is not there before the delete')
+
+      rows = [{ sessionId: 'session-c', displayTitle: 'gamma 会话', bytes: 30 }, ...rows]
+      menuRow(driver).props.onSelect()
+      await tick()
+      const readsBeforeDelete = driver.calls.filter((call) => call.target.endsWith('/trashList')).length
+      button(flatten(driver.overrides()), '移入回收站').props.onClick()
+      await tick()
+
+      const tree = driver.render()
+      assert.ok(textOf(tree).includes('gamma 会话'), 'the open panel renders the new row immediately')
+      assert.ok(dump(tree).includes('2 个会话'), 'and its header count follows')
+      assert.equal(textOf(countNode(glyphTree(driver))), '2', 'the sidebar count follows from the same reload')
+      assert.equal(driver.calls.filter((call) => call.target.endsWith('/trashList')).length, readsBeforeDelete + 1, 'the delete triggers one reload of the open list')
+    } finally {
+      driver.restore()
+    }
+  })
+
   it('lists what the trash holds', async () => {
     const driver = await openPage()
     try {
@@ -520,6 +677,26 @@ describe('trash panel page', () => {
       assert.ok(textOf(tree).includes('beta 会话'))
       assert.ok(dump(tree).includes('2 个会话'))
       assert.ok(driver.calls.some((call) => call.target.endsWith('/trashList')))
+    } finally {
+      driver.restore()
+    }
+  })
+
+  it('draws the list with host theme tokens so light mode stays readable', async () => {
+    const driver = await openPage()
+    try {
+      const tree = driver.render()
+      const rowTitle = elements(tree).find((element) => textOf(element) === 'alpha 会话')
+      assert.equal(rowTitle.props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'session titles use the primary label')
+      const detailLabel = elements(tree).find((element) => textOf(element) === '文件位置')
+      assert.equal(detailLabel.props.style.color, 'var(--dsw-alias-label-secondary, rgba(233, 233, 236, 0.78))', 'detail labels use the secondary label')
+      const detailValue = elements(tree).find((element) => element.props?.title === '/home/.dsh/session-trash/p/session-a')
+      assert.equal(detailValue.props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'detail values use the primary label')
+      const search = elements(tree).find((element) => element.type === 'input')
+      assert.equal(search.props.style.color, 'var(--dsw-alias-label-primary, #e9e9ec)', 'search ink uses the primary label')
+      assert.equal(search.props.style.background, 'var(--dsw-alias-bg-base, rgba(255, 255, 255, 0.04))', 'search surface uses the theme base')
+      assert.equal(search.props.style.border, '1px solid var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.16))', 'search outline stays visible on both surfaces')
+      assert.ok(!dump(tree).includes('rgba(233,233,236'), 'no fixed light-on-dark ink remains in the page tree')
     } finally {
       driver.restore()
     }
@@ -670,6 +847,83 @@ describe('trash panel page', () => {
       } finally {
         globalThis.fetch = originalFetch
       }
+    } finally {
+      driver.restore()
+    }
+  })
+})
+
+describe('on-disk session inventory', () => {
+  it('opens from the trash page and previews a row without mutating anything', async () => {
+    const driver = mount()
+    try {
+      driver.render()
+      await tick()
+      const opener = exactButton(driver.render(), '本机会话')
+      assert.ok(opener, 'the trash page toolbar exposes the inventory by mouse')
+      opener.props.onClick()
+
+      let overlays = flatten(driver.overrides())
+      assert.ok(dump(overlays).includes('正在读取本机会话'))
+      assert.ok(driver.calls.some((call) => call.target.endsWith('/list')), 'the inventory uses the existing read-only list route')
+
+      await tick()
+      overlays = flatten(driver.overrides())
+      const text = textOf(overlays)
+      assert.ok(text.includes('会话根目录  /home/.dsh/sessions'))
+      assert.ok(text.includes('2 个会话'))
+      assert.ok(text.includes('session-a') && text.includes('session-c'))
+      assert.ok(text.includes('项目 --proj--') && text.includes('项目 --other--'))
+      assert.ok(text.includes('4.0 KB') && text.includes('512 B'))
+      assert.ok(text.includes(stamp('2026-10-27T09:08:07.000Z')))
+      assert.ok(text.includes('运行中') && text.includes('已归档') && text.includes('已置顶'), 'live, archived and pinned states are visible')
+      assert.ok(text.includes('只读'))
+
+      const details = elements(overlays).filter((element) => element.type === 'button' && textOf(element).trim() === '详情')
+      assert.equal(details.length, 2, 'every on-disk session can be inspected by mouse')
+      details[0].props.onClick()
+      await tick()
+
+      const previewCall = driver.calls.at(-1)
+      assert.ok(previewCall.target.endsWith('/preview'))
+      assert.deepEqual(previewCall.body, { sessionId: 'session-a' })
+      const stacked = dump(driver.overrides())
+      assert.ok(stacked.includes('会话信息'))
+      assert.ok(stacked.includes('磁盘上有会话目录'))
+      assert.ok(stacked.includes('/home/.dsh/sessions/--proj--/session-a'))
+      assert.ok(!driver.calls.some((call) => ['/trash', '/delete', '/restore', '/purge', '/empty'].some((route) => call.target.endsWith(route))), 'viewing sessions never mutates the trash or live sessions')
+    } finally {
+      driver.restore()
+    }
+  })
+
+  it('reports a failed inventory read and lets the user refresh it', async () => {
+    let fail = true
+    const driver = mount({
+      routes: {
+        ...ROUTES,
+        list: () => {
+          if (fail) throw new Error('EACCES')
+          return ROUTES.list
+        },
+      },
+    })
+    try {
+      driver.render()
+      await tick()
+      exactButton(driver.render(), '本机会话').props.onClick()
+      await tick()
+
+      let overlays = flatten(driver.overrides())
+      assert.ok(dump(overlays).includes('读取本机会话失败：EACCES'))
+      assert.ok(!dump(overlays).includes('磁盘上没有找到会话'), 'a failed read is not reported as an empty inventory')
+
+      fail = false
+      exactButton(overlays, '刷新').props.onClick()
+      await tick()
+      overlays = flatten(driver.overrides())
+      assert.ok(dump(overlays).includes('session-a'), 'refresh recovers through the same list route')
+      assert.ok(!dump(overlays).includes('EACCES'))
     } finally {
       driver.restore()
     }

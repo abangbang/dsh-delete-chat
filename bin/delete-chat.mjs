@@ -93,6 +93,21 @@ function formatBytes(bytes) {
 const args = parseArgs(process.argv.slice(2))
 const home = resolve(args.home ?? process.env.DSH_HOME ?? join(homedir(), '.dsh'))
 
+/** Every verb flag, in dispatch order. More than one is a usage error. */
+const VERB_FLAGS = [
+  ['--list', args.list],
+  ['--trash-list', args.trashList],
+  ['--preview', args.preview],
+  ['--trash', args.trash],
+  ['--restore', args.restore],
+  ['--purge', args.purge],
+  ['--empty', args.empty],
+]
+const activeVerbs = VERB_FLAGS.filter(([, active]) => active).map(([flag]) => flag)
+if (activeVerbs.length > 1) {
+  throw new Error(`conflicting verbs: ${activeVerbs.join(', ')} — use only one`)
+}
+
 /** Host context shim: only the service reads the core performs. */
 const ctx = {
   get(name) {
@@ -102,7 +117,7 @@ const ctx = {
   },
 }
 
-if (args.list || (args.sessionId === undefined && !args.trashList && !args.empty)) {
+if (args.list || (activeVerbs.length === 0 && args.sessionId === undefined)) {
   const listing = await listSessions(ctx)
   console.log(`root: ${listing.root}`)
   console.log(`sessions: ${listing.rows.length}\n`)
