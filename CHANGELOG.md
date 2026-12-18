@@ -3,6 +3,13 @@
 本文件记录所有值得注意的改动。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+
+- 中文成为默认 README：仓库首页的 `README.md` 改为中文，英文版移至 `README.en.md`；
+  两份文档的顶部分支链接、`package.json` 的发布文件清单与安装脚本的复制清单同步更新。
+
 ## [0.5.0] — 2026-12-18
 
 ### Added

@@ -31,7 +31,7 @@ const LEGACY_ENTRY_IDS = ['session-delete']
 const IDENTITIES = [NAME, ...LEGACY_NAMES]
 const ENTRY_IDS = [ENTRY_ID, ...LEGACY_ENTRY_IDS]
 /** Files and directories copied into the profile. */
-const COPY_FILES = ['package.json', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.zh-CN.md', 'LICENSE']
+const COPY_FILES = ['package.json', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.en.md', 'LICENSE']
 const COPY_DIRS = ['lib', 'bin', 'test']
 
 const source = dirname(dirname(fileURLToPath(import.meta.url)))

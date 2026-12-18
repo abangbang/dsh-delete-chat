@@ -8,7 +8,7 @@
 
 DSH's built-in **Archive** only hides a conversation; its files stay on your computer. This plugin lets you actually delete conversations while keeping a safety net: **Delete first moves the whole conversation into the plugin's own Trash, where you can restore it at any time. Files leave your computer only when you confirm Delete permanently.**
 
-English | [中文](README.zh-CN.md)
+[中文](README.md) | English
 
 ## What it does
 
