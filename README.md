@@ -4,52 +4,52 @@
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![dsh](https://img.shields.io/badge/dsh-0.2.1--rc.2-555)
 
-**Delete a DSH conversation you no longer need.**
+**删掉一个不再需要的 DSH 会话。**
 
-DSH's built-in **Archive** only hides a conversation; its files stay on your computer. This plugin lets you actually delete conversations while keeping a safety net: **Delete first moves the whole conversation into the plugin's own Trash, where you can restore it at any time. Files leave your computer only when you confirm Delete permanently.**
+DSH 自带的“归档”只会把会话藏起来，文件仍然留在电脑上。本插件让你真正删除会话，同时先留一条后路：**删除时先把会话完整移进插件自己的回收站，想找回随时可以恢复；只有再确认“永久删除”，文件才会从电脑上消失。**
 
-English | [中文](README.zh-CN.md)
+中文 | [English](README.md)
 
-## What it does
+## 能做什么
 
-- **Delete with a way back**: choose **Delete chat** in a conversation's menu. Its files move to the Trash instead of being destroyed.
-- **A full Trash page**: **Trash** in the sidebar's panel list shows how many conversations it holds. Open it to search, select several items, restore them, delete them permanently or empty the Trash.
-- **Clear confirmation first**: every action opens a dialog stating how many conversations are involved, how much space will be freed and whether it can be undone. Amber confirms a restore; red confirms a deletion.
-- **Look, don't touch**: **Session details** in a conversation's menu inspects that conversation. **On-disk sessions** at the top of the Trash page lists every conversation on disk, with **Details** for each row.
-- **Speaks your language**: follows DSH's language, Chinese or English.
+- **放心删**：在会话菜单点“删除会话”，文件移进回收站，不立刻销毁。
+- **整页回收站**：侧栏“全局面板”里的“回收站”带会话数量；点开可搜索、多选、恢复、永久删除或清空。
+- **确认清楚再动手**：每个操作都弹确认框，写明涉及几条会话、释放多少空间、能否恢复。恢复用琥珀色按钮，删除用红色按钮。
+- **只看不改**：在会话菜单看单条“会话信息”，或在回收站页点“本机会话”查看磁盘上的全部会话和“详情”。
+- **跟随 DSH 语言**：中文环境显示中文，英文环境显示英文。
 
-## Install
+## 安装
 
-In DSH, just ask:
+在 DSH 里直接说：
 
-> Install https://github.com/abangbang/dsh-delete-chat
+> 帮我安装 https://github.com/abangbang/dsh-delete-chat
 
-Then **restart DSH**. Refreshing the page is not enough to load a new plugin.
+装好后**重启 DSH**。只刷新页面不会加载新插件。
 
-## Uninstall
+## 卸载
 
-Open DSH's **plugin manager**, remove `dsh-delete-chat`, then **restart DSH**.
+在 DSH 的**插件管理**里找到 `dsh-delete-chat`，移除后**重启 DSH**。
 
-Before uninstalling, restore anything you want to keep from the Trash. Removing the plugin does not empty the Trash for you.
+卸载前，请先把回收站里还想保留的会话恢复出来；卸载插件不会替你清空回收站。
 
-## How to use it
+## 怎么用
 
-| What you want | What to click | What happens |
+| 想做什么 | 鼠标怎么点 | 结果 |
 |---|---|---|
-| **Delete a conversation** | **⋯** beside a conversation on the left → **Delete chat** → confirm | It leaves the list and any answer being generated stops. The files moved to the Trash and can be restored. The Trash number in the sidebar and any open Trash list update immediately. |
-| **Get it back** | Sidebar **panel list** → **Trash** → tick the items → **Restore** → confirm with the amber button | The files return to their original place and the conversation returns to its workspace list immediately, with no restart or refresh. The Trash list and sidebar number update with it. |
-| **Delete for good** | In the Trash, tick items → **Delete permanently**; or **Empty trash** → confirm with the red button | Permanently removed from disk. **This cannot be undone.** The dialog states the item count and space freed. |
-| **Just look** | Conversation **⋯** → **Session details**; or at the top of the Trash page → **On-disk sessions** → **Details** | Shows whether it is on disk, whether it is running, its size and location. Nothing is changed. |
+| **删除会话** | 左侧会话旁的“⋯” → **删除会话** → 确认 | 会话从列表消失，正在生成的回答停止；文件只是移进回收站，可以恢复。侧栏的回收站数字和已打开的回收站列表立刻更新。 |
+| **找回会话** | 侧栏**全局面板** → **回收站** → 勾选 → **恢复** → 点琥珀色按钮确认 | 文件搬回原位，会话立刻回到所属工作区的列表，不用重启或刷新。回收站列表与侧栏数字也同步更新。 |
+| **彻底删除** | 回收站里勾选 → **永久删除**；或点**清空回收站** → 点红色按钮确认 | 从磁盘移除，**无法恢复**。确认框会写明条数和释放的空间。 |
+| **只看信息** | 会话“⋯” → **会话信息**；或回收站页顶部 → **本机会话** → **详情** | 查看会话是否在磁盘上、是否运行、大小和位置，不改任何文件。 |
 
-Deleting, restoring, deleting permanently or emptying the Trash updates the interface automatically. An already-open Trash page needs no **Refresh**; that button is only for re-reading the Trash on disk by hand.
+删除、恢复、永久删除或清空回收站后，界面会自动同步；已打开的回收站页不用点 **刷新**。**刷新** 按钮只用于手动重新读取磁盘上的回收站。
 
-The Trash is the plugin's own holding area, normally `.dsh/session-trash` in your home directory.
+回收站是插件自己的暂存处，通常在用户目录下的 `.dsh/session-trash`。
 
-## Good to know
+## 注意
 
-- **This is not your system recycle bin.** Deleting the `session-trash` folder yourself in a file manager bypasses every confirmation and permanently removes what it holds.
-- **Permanent deletion leaves other data alone.** Chat attachments, subagent conversations and forked child conversations are not deleted with it.
+- **插件回收站不是系统回收站。** 在文件管理器里直接删掉 `session-trash` 文件夹会绕过确认，等于永久删除。
+- **永久删除不牵连其它数据。** 聊天附件、子代理会话和分叉出来的子会话不会被一并删除。
 
-## License
+## 许可
 
-[MIT](LICENSE). Third-party code: install only from a source you trust.
+[MIT](LICENSE)。第三方代码，请只安装你信任的来源。
