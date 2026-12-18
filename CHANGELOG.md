@@ -9,6 +9,9 @@
 
 - 中文成为默认 README：仓库首页的 `README.md` 改为中文，英文版移至 `README.en.md`；
   两份文档的顶部分支链接、`package.json` 的发布文件清单与安装脚本的复制清单同步更新。
+- GitHub Release 只显示当前版本的精简说明，不再把整份 CHANGELOG（含历史版本和内部投稿细节）
+  贴进 Release 正文；发版脚本按 tag 取 `release-notes/v<version>.md`，没有精简稿时才截取
+  CHANGELOG 对应版本的小节，版本不存在会直接失败。
 
 ## [0.5.0] — 2026-12-18
 

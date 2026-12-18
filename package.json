@@ -35,7 +35,7 @@
     "scripts/install.mjs"
   ],
   "scripts": {
-    "test": "node --test test/host.test.mjs test/trash.test.mjs test/http.test.mjs test/client.test.mjs test/platform.test.mjs test/install.test.mjs test/cli.test.mjs",
+    "test": "node --test test/host.test.mjs test/trash.test.mjs test/http.test.mjs test/client.test.mjs test/platform.test.mjs test/install.test.mjs test/cli.test.mjs test/release-notes.test.mjs",
     "pack": "node scripts/pack.mjs",
     "market-index": "node scripts/market-index.mjs",
     "rename-owner": "node scripts/rename-owner.mjs",

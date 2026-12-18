@@ -37,11 +37,13 @@ jobs:
       - name: Alias the tarball under a version-free name
         run: cp ${{ steps.pack.outputs.tarball }} release/dsh-delete-chat.tgz
 
+      - name: Extract this version's release notes
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" release-notes.md
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             ${{ steps.pack.outputs.tarball }}
             release/dsh-delete-chat.tgz
-          body_path: CHANGELOG.md
-          generate_release_notes: true
+          body_path: release-notes.md
