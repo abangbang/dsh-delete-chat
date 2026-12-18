@@ -41,8 +41,8 @@
         "zh": "会话删除"
       },
       "description": {
-        "en": "Deleting a conversation moves it to a trash you can browse: soft delete from the row menu, restore or permanently delete from the sidebar footer panel, with per-item results.",
-        "zh": "删除会话先进回收站：会话行「⋯」软删除，侧栏底部的回收站面板里筛选、恢复或永久删除，逐项报告结果。"
+        "en": "Deleting a conversation moves it to a trash you can browse: soft delete from the row menu, restore or permanently delete from the trash page, with per-item results.",
+        "zh": "删除会话先进回收站：会话行「⋯」软删除，回收站页面里筛选、恢复或永久删除，逐项报告结果。"
       },
       "icon": "../icon.svg",
       "author": "abangbang",
@@ -68,12 +68,12 @@
       },
       "versions": [
         {
-          "version": "0.4.6",
-          "publishTimestamp": 1793261204,
+          "version": "0.5.0",
+          "publishTimestamp": 1797571518,
           "source": {
             "type": "git",
             "url": "https://github.com/abangbang/dsh-delete-chat.git",
-            "commit": "96e22d6f335f41f0aa1c202b9a74c3d652d0b774"
+            "commit": "eec63f36311f78c65059e9149c3e1d5a7fe14e68"
           },
           "engines": {
             "dsh": ">=0.2.0-0"
